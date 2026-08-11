@@ -17,10 +17,20 @@ include(CheckSymbolExists)
 # cmake_minimum_required version set (3.5).
 set(CMAKE_POLICY_DEFAULT_CMP0069 NEW)
 
-# Put all the output from all projects into the same folder
-#set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
-set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
-set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
+# Building standalone, or embedded in a parent project via add_subdirectory()?
+if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+	set(GNS_STANDALONE ON)
+else()
+	set(GNS_STANDALONE OFF)
+endif()
+
+# Put all the output from all projects into the same folder -- but only when
+# we own the build tree; embedded, CMAKE_BINARY_DIR is the parent's.
+if(GNS_STANDALONE)
+	#set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
+	set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
+	set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
+endif()
 
 project(GameNetworkingSockets C CXX)
 
@@ -85,6 +95,10 @@ option(LTO "Enable Link-Time Optimization" OFF)
 option(ENABLE_ICE "Enable support for NAT-punched P2P connections using ICE protocol.  Build native ICE client" ON)
 option(USE_STEAMWEBRTC "Build Google's WebRTC library to get ICE support for P2P" OFF)
 option(Protobuf_USE_STATIC_LIBS "Link with protobuf statically" OFF)
+# Embedded builds usually consume the targets directly; the export set also
+# references protobuf targets that belong to the parent tree when protobuf is
+# a sibling add_subdirectory(), which install(EXPORT) rejects.
+option(GNS_INSTALL "Generate install and package-export rules" ${GNS_STANDALONE})
 
 #
 # Primary crypto library (for AES, SHA256, etc)

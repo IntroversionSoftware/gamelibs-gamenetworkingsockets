@@ -4,19 +4,61 @@ include(CheckSymbolExists)
 include(CMakePushCheckState)
 include(GNUInstallDirs)
 
-# Prefer config mode: upstream protobuf-config.cmake carries absl transitive deps
-# needed on modern distros (Arch, Fedora, Ubuntu 22+). Set MODULE_COMPATIBLE so
-# protobuf_generate_cpp() is available when config mode succeeds.
-# Fall back to CMake's FindProtobuf module for older installs (e.g. Ubuntu bionic).
-set(protobuf_MODULE_COMPATIBLE ON CACHE BOOL "" FORCE)
-find_package(Protobuf QUIET CONFIG)
-if(NOT Protobuf_FOUND)
-	find_package(Protobuf REQUIRED)
+# A parent project may provide protobuf targets directly (protobuf as a
+# sibling add_subdirectory(); its CMake defines the same protobuf::libprotobuf
+# and protobuf::protoc aliases the installed config would). Only go looking
+# for an installed protobuf when no such targets exist.
+if(NOT TARGET protobuf::libprotobuf)
+	# Prefer config mode: upstream protobuf-config.cmake carries absl transitive deps
+	# needed on modern distros (Arch, Fedora, Ubuntu 22+). Set MODULE_COMPATIBLE so
+	# protobuf_generate_cpp() is available when config mode succeeds.
+	# Fall back to CMake's FindProtobuf module for older installs (e.g. Ubuntu bionic).
+	set(protobuf_MODULE_COMPATIBLE ON CACHE BOOL "" FORCE)
+	find_package(Protobuf QUIET CONFIG)
+	if(NOT Protobuf_FOUND)
+		find_package(Protobuf REQUIRED)
+	endif()
+	# Module mode (FindProtobuf.cmake) creates Protobuf::libprotobuf (capital P);
+	# config mode creates protobuf::libprotobuf (lowercase). Alias so either works.
+	if(NOT TARGET protobuf::libprotobuf AND TARGET Protobuf::libprotobuf)
+		add_library(protobuf::libprotobuf ALIAS Protobuf::libprotobuf)
+	endif()
 endif()
-# Module mode (FindProtobuf.cmake) creates Protobuf::libprotobuf (capital P);
-# config mode creates protobuf::libprotobuf (lowercase). Alias so either works.
-if(NOT TARGET protobuf::libprotobuf AND TARGET Protobuf::libprotobuf)
-	add_library(protobuf::libprotobuf ALIAS Protobuf::libprotobuf)
+
+# With parent-provided targets, neither FindProtobuf nor protobuf-module.cmake
+# ran, so protobuf_generate_cpp() is undefined. Provide a minimal equivalent
+# driving protobuf::protoc; using the target in COMMAND gives the per-config
+# executable path and a build dependency on protoc itself.
+if(NOT COMMAND protobuf_generate_cpp)
+	function(protobuf_generate_cpp SRCS HDRS)
+		set(_protoc_includes)
+		foreach(_proto ${ARGN})
+			get_filename_component(_abs_dir ${_proto} ABSOLUTE)
+			get_filename_component(_abs_dir ${_abs_dir} DIRECTORY)
+			list(APPEND _protoc_includes -I ${_abs_dir})
+		endforeach()
+		list(REMOVE_DUPLICATES _protoc_includes)
+		set(_srcs)
+		set(_hdrs)
+		foreach(_proto ${ARGN})
+			get_filename_component(_abs ${_proto} ABSOLUTE)
+			get_filename_component(_name_we ${_proto} NAME_WE)
+			set(_src ${CMAKE_CURRENT_BINARY_DIR}/${_name_we}.pb.cc)
+			set(_hdr ${CMAKE_CURRENT_BINARY_DIR}/${_name_we}.pb.h)
+			add_custom_command(
+				OUTPUT ${_src} ${_hdr}
+				COMMAND protobuf::protoc
+				ARGS --cpp_out ${CMAKE_CURRENT_BINARY_DIR} ${_protoc_includes} ${_abs}
+				DEPENDS ${_abs} protobuf::protoc
+				COMMENT "Running C++ protocol buffer compiler on ${_proto}"
+				VERBATIM)
+			list(APPEND _srcs ${_src})
+			list(APPEND _hdrs ${_hdr})
+		endforeach()
+		set_source_files_properties(${_srcs} ${_hdrs} PROPERTIES GENERATED TRUE)
+		set(${SRCS} ${_srcs} PARENT_SCOPE)
+		set(${HDRS} ${_hdrs} PARENT_SCOPE)
+	endfunction()
 endif()
 
 #
@@ -448,14 +490,16 @@ macro(set_clientlib_target_properties GNS_TARGET)
 		endif()
 	endif()
 
-	install(
-		TARGETS ${GNS_TARGET}
-		EXPORT GameNetworkingSockets
-		LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
-		ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
-		RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
-		FRAMEWORK DESTINATION ${CMAKE_INSTALL_LIBDIR}
-		)
+	if(GNS_INSTALL)
+		install(
+			TARGETS ${GNS_TARGET}
+			EXPORT GameNetworkingSockets
+			LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+			ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+			RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+			FRAMEWORK DESTINATION ${CMAKE_INSTALL_LIBDIR}
+			)
+	endif()
 
 endmacro()
 
@@ -520,38 +564,42 @@ if (BUILD_TOOLS)
 	gns_set_target_protobuf_properties(steamnetworkingsockets_certtool)
 	gns_set_target_crypto_properties(steamnetworkingsockets_certtool)
 
-	install(TARGETS steamnetworkingsockets_certtool DESTINATION ${CMAKE_INSTALL_BINDIR} )
+	if(GNS_INSTALL)
+		install(TARGETS steamnetworkingsockets_certtool DESTINATION ${CMAKE_INSTALL_BINDIR} )
+	endif()
 
 endif()
 
-install(DIRECTORY ../include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/GameNetworkingSockets)
+if(GNS_INSTALL)
+	install(DIRECTORY ../include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/GameNetworkingSockets)
 
-# Export file required for find_package(GameNetworkingSockets CONFIG) to work
-install(
-	EXPORT GameNetworkingSockets
-	DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/GameNetworkingSockets
-	NAMESPACE GameNetworkingSockets::
-	)
+	# Export file required for find_package(GameNetworkingSockets CONFIG) to work
+	install(
+		EXPORT GameNetworkingSockets
+		DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/GameNetworkingSockets
+		NAMESPACE GameNetworkingSockets::
+		)
 
-include(CMakePackageConfigHelpers)
+	include(CMakePackageConfigHelpers)
 
-# Ensure that variables used in GameNetworkingSocketsConfig.cmake.in have some value
-# rather than an empty string.
-if(NOT USE_CRYPTO)
-	set(USE_CRYPTO USE_CRYPTO-NOTFOUND)
+	# Ensure that variables used in GameNetworkingSocketsConfig.cmake.in have some value
+	# rather than an empty string.
+	if(NOT USE_CRYPTO)
+		set(USE_CRYPTO USE_CRYPTO-NOTFOUND)
+	endif()
+
+	if(NOT STEAMWEBRTC_ABSL_SOURCE)
+		set(STEAMWEBRTC_ABSL_SOURCE STEAMWEBRTC_ABSL_SOURCE-NOTFOUND)
+	endif()
+
+	configure_package_config_file(../cmake/GameNetworkingSocketsConfig.cmake.in
+		${CMAKE_CURRENT_BINARY_DIR}/GameNetworkingSocketsConfig.cmake
+		INSTALL_DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/GameNetworkingSockets
+		PATH_VARS CMAKE_INSTALL_FULL_INCLUDEDIR
+		)
+
+	install(FILES
+		${CMAKE_CURRENT_BINARY_DIR}/GameNetworkingSocketsConfig.cmake
+		DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/GameNetworkingSockets
+		)
 endif()
-
-if(NOT STEAMWEBRTC_ABSL_SOURCE)
-	set(STEAMWEBRTC_ABSL_SOURCE STEAMWEBRTC_ABSL_SOURCE-NOTFOUND)
-endif()
-
-configure_package_config_file(../cmake/GameNetworkingSocketsConfig.cmake.in
-	${CMAKE_CURRENT_BINARY_DIR}/GameNetworkingSocketsConfig.cmake
-	INSTALL_DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/GameNetworkingSockets
-	PATH_VARS CMAKE_INSTALL_FULL_INCLUDEDIR
-	)
-
-install(FILES
-	${CMAKE_CURRENT_BINARY_DIR}/GameNetworkingSocketsConfig.cmake
-	DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/GameNetworkingSockets
-	)
