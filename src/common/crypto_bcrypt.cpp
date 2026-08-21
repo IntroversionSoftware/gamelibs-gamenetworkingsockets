@@ -111,6 +111,7 @@ void CCrypto::Init()
 
 		return true;
 	}();
+	(void)once;
 }
 
 SymmetricCryptContextBase::SymmetricCryptContextBase()

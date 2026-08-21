@@ -235,7 +235,7 @@ bool IsRouteToAddressProbablyLocal( netadr_t addr )
 		DWORD r = (*pGetBestInterfaceEx)( (sockaddr *)&sockaddrDest, &dwBestIfIndex );
 		if ( r != NO_ERROR )
 		{
-			AssertMsg2( false, "GetBestInterfaceEx failed with result %d for address '%s'", r, CUtlNetAdrRender( addr ).String() );
+			AssertMsg2( false, "GetBestInterfaceEx failed with result %u for address '%s'", (uint32)r, CUtlNetAdrRender( addr ).String() );
 			return false;
 		}
 
@@ -252,7 +252,7 @@ bool IsRouteToAddressProbablyLocal( netadr_t addr )
 		);
 		if ( r != NO_ERROR )
 		{
-			SpewWarning( "GetBestRoute2 failed with result %d for address '%s'\n", r, CUtlNetAdrRender( addr ).String() );
+			SpewWarning( "GetBestRoute2 failed with result %u for address '%s'\n", (uint32)r, CUtlNetAdrRender( addr ).String() );
 			return false;
 		}
 		if ( bestRoute.Protocol == MIB_IPPROTO_LOCAL )
@@ -4069,6 +4069,15 @@ inline bool GetLocalAddresses_IsReserved( const SteamNetworkingIPAddr &ipAddr )
 	return false;
 }
 
+// The two netmask helpers below are only reachable from the getifaddrs()
+// branch of GetLocalAddresses(); every other platform gets the prefix length
+// from its own enumeration API, and defining them anyway trips
+// -Wunused-function.
+#define STEAMNETWORKINGSOCKETS_USE_GETIFADDRS \
+	( IsPosix() && !IsPlaystation() && !IsAndroid() && !IsNintendoSwitch() )
+
+#if STEAMNETWORKINGSOCKETS_USE_GETIFADDRS
+
 // Convert an IPv4 netmask (host byte order) to a prefix length.
 // Returns 0 if the mask is zero, non-contiguous, or otherwise bogus.
 static int IPv4MaskToPrefixLen( uint32 mask )
@@ -4114,6 +4123,8 @@ static int IPv6MaskToPrefixLen( const uint8 *pMask )
 	}
 	return n; // 0 means all-zero mask, which is bogus
 }
+
+#endif // STEAMNETWORKINGSOCKETS_USE_GETIFADDRS
 
 bool GetLocalAddresses( CUtlVector<LocalAddress_t> *pAddrs )
 {
@@ -4222,7 +4233,7 @@ bool GetLocalAddresses( CUtlVector<LocalAddress_t> *pAddrs )
     free( pAddrInfo );
 	return true;
 
-#elif IsPosix() && !IsPlaystation() && !IsAndroid() && !IsNintendoSwitch()
+#elif STEAMNETWORKINGSOCKETS_USE_GETIFADDRS
 
 	ifaddrs *pMyAddrInfo = NULL;
 	int r = getifaddrs( &pMyAddrInfo );

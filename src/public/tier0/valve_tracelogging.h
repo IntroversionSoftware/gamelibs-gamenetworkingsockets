@@ -77,8 +77,15 @@
 		#define WINVER 0x0601
 	//#endif
 
-	#define WIN32_LEAN_AND_MEAN
-	#define NOMINMAX
+	#ifndef WIN32_LEAN_AND_MEAN
+		#define WIN32_LEAN_AND_MEAN
+	#endif
+	// MinGW's libstdc++ defines this itself (as 1) in bits/os_defines.h, so
+	// defining it unconditionally is a redefinition with a different token
+	// sequence.
+	#ifndef NOMINMAX
+		#define NOMINMAX
+	#endif
 	#include <windows.h>
 	//#include <ShlObj.h>
 	//#include <winsock2.h>
