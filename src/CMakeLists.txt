@@ -188,6 +188,19 @@ if(USE_CRYPTO STREQUAL "BCrypt")
 		"external/ed25519-donna/ed25519_VALVE.c"
 		"external/ed25519-donna/ed25519_VALVE_sse2.c"
 		)
+
+	# The reference 25519 code carries batch-verify helpers with static
+	# linkage that nothing here calls, so it does not build -Wunused-function
+	# clean. Scope the suppression to those translation units rather than the
+	# whole library, so the warning keeps working on our own code.
+	set_source_files_properties(
+		"external/curve25519-donna/curve25519.c"
+		"external/curve25519-donna/curve25519_VALVE_sse2.c"
+		"external/ed25519-donna/ed25519_VALVE.c"
+		"external/ed25519-donna/ed25519_VALVE_sse2.c"
+		PROPERTIES COMPILE_OPTIONS
+			"$<$<C_COMPILER_ID:GNU,Clang,AppleClang>:-Wno-unused-function>"
+		)
 endif()
 
 if(USE_CRYPTO STREQUAL "OpenSSL")
@@ -253,13 +266,6 @@ set(GNS_COMMON_FLAGS
 	-Wno-nested-anon-types
 	-Wno-format-truncation
 	)
-
-if(USE_CRYPTO25519 STREQUAL "Reference")
-	# We don't use some of the 25519 functions with static linkage. Silence
-	# -Wunused-function if we're including the reference ed25519/curve25519
-	# stuff.
-	set(GNS_COMMON_FLAGS ${GNS_COMMON_FLAGS} -Wno-unused-function)
-endif()
 
 if(WERROR)
 	set(GNS_COMMON_FLAGS

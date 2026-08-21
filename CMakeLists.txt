@@ -289,6 +289,13 @@ add_subdirectory(src)
 
 #message(STATUS "---------------------------------------------------------")
 message(STATUS "Crypto library for AES/SHA256: ${USE_CRYPTO}")
-message(STATUS "Crypto library for ed25519/curve25519: ${USE_CRYPTO25519}")
+# The separate USE_CRYPTO25519 knob is gone; 25519 now follows USE_CRYPTO --
+# OpenSSL's EVP, libsodium's, or the bundled reference donna code for BCrypt.
+if(USE_CRYPTO STREQUAL "BCrypt")
+	set(crypto25519Impl "Reference")
+else()
+	set(crypto25519Impl "${USE_CRYPTO}")
+endif()
+message(STATUS "Crypto library for ed25519/curve25519: ${crypto25519Impl}")
 message(STATUS "Link-time optimization: ${LTO}")
 #message(STATUS "---------------------------------------------------------")
