@@ -9,7 +9,9 @@
 /* platform */
 #if defined(COMPILER_MSVC)
 	#include <intrin.h>
-	#if !defined(_DEBUG)
+	/* __emulu is an x86/x64-only intrinsic; on other targets (e.g. ARM64)
+	   clang-cl's intrin.h still declares it, so it compiles but fails to link */
+	#if !defined(_DEBUG) && (defined(_M_IX86) || defined(_M_X64))
 		#undef mul32x32_64
 		#define mul32x32_64(a,b) __emulu(a,b)
 	#endif
