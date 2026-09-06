@@ -177,15 +177,20 @@ if(USE_CRYPTO25519 STREQUAL "OpenSSL" AND NOT OPENSSL_HAS_25519_RAW)
 	message(FATAL_ERROR "Cannot find (EVP_PKEY_get_raw_public_key in OpenSSL headers/libs for the target architecture.  Please use -DUSE_CRYPTO25519=Reference or upgrade OpenSSL to 1.1.1 or later")
 endif()
 
+# An embedding project may define the `sodium` target itself (built
+# from a libsodium source tree); only look for an installed copy when
+# it has not.
 if(USE_CRYPTO STREQUAL "libsodium" OR USE_CRYPTO25519 STREQUAL "libsodium")
-	find_package(sodium REQUIRED)
-endif()
-
-if(USE_CRYPTO STREQUAL "libsodium")
-	if(NOT CMAKE_SYSTEM_PROCESSOR MATCHES "amd64.*|x86_64.*|AMD64.*|i686.*|i386.*|x86.*")
-		message(FATAL_ERROR "-DUSE_CRYPTO=libsodium invalid, libsodium AES implementation only works on x86/x86_64 CPUs")
+	if(NOT TARGET sodium)
+		find_package(sodium REQUIRED)
 	endif()
 endif()
+
+# libsodium's AES-GCM is hardware-only: AES-NI on x86, and since 1.0.19
+# the ARMv8 crypto extensions on arm64. Other targets build but
+# crypto_aead_aes256gcm_is_available() reports 0 and the backend's
+# InitCipher fails; the old x86-only configure error predates the ARM
+# support.
 
 # We always need at least sse2 on x86
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "amd64.*|x86_64.*|AMD64.*|i686.*|i386.*|x86.*")
