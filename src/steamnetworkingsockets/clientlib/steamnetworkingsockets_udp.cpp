@@ -117,12 +117,6 @@ bool CSteamNetworkListenSocketDirectUDP::BInit( const SteamNetworkingIPAddr &loc
 {
 	Assert( m_pSock == nullptr );
 
-	if ( localAddr.m_port == 0 )
-	{
-		V_strcpy_safe( errMsg, "Must specify local port." );
-		return false;
-	}
-
 	// Set options, add us to the global table
 	if ( !BInitListenSocketCommon( nOptions, pOptions, errMsg ) )
 		return false;

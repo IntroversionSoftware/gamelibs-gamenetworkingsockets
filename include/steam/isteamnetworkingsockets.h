@@ -46,8 +46,9 @@ public:
 	/// Creates a "server" socket that listens for clients to connect to by
 	/// calling ConnectByIPAddress, over ordinary UDP (IPv4 or IPv6)
 	///
-	/// You must select a specific local port to listen on and set it
-	/// the port field of the local address.
+	/// Set the port field of the local address to a specific local port,
+	/// or zero to let the OS assign an available port. Query the bound
+	/// port with GetListenSocketAddress after creating the listener.
 	///
 	/// Usually you will set the IP portion of the address to zero (SteamNetworkingIPAddr::Clear()).
 	/// This means that you will not bind to any particular local interface (i.e. the same
